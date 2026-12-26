@@ -34,3 +34,7 @@ jobs:
 
       - name: Build project
         run: npm run build
+
+      - name: Run Loans API tests
+        if: matrix.project == 'loans-api'
+        run: npm test
