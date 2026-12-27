@@ -10,9 +10,11 @@
     "prestart": "npm run clean && npm run build",
     "start": "func start",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage --coverage.include=src/app/**"
+    "test:coverage": "vitest run --coverage --coverage.include=src/app/**",
+    "seed": "npm run build && node dist/src/seed/seed.js"
   },
   "dependencies": {
+    "@azure/cosmos": "^4.10.4",
     "@azure/functions": "^4.0.0"
   },
   "devDependencies": {
