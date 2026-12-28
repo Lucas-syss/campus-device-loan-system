@@ -1,26 +1,21 @@
 import { app } from '@azure/functions';
-import { sampleDeviceModels } from '../data/sample-device-models';
-import { sampleDevices } from '../data/sample-devices';
-import { countDevices } from '../app/count-devices';
-import { countAvailableDevices } from '../app/count-available-devices';
+import { listDeviceModels } from '../app/list-device-models';
+import { getCatalogueRepo } from '../config/app-services';
 
 app.http('listDeviceModels', {
     methods: ['GET'],
     authLevel: 'anonymous',
     route: 'device-models',
     handler: async (request, context) => {
-        context.log('HTTP trigger function processed a request.');
-
-        const catalogue = sampleDeviceModels.map((deviceModel) => {
+        try {
+            const catalogue = await listDeviceModels(getCatalogueRepo());
+            return { status: 200, jsonBody: catalogue };
+        } catch (error) {
+            context.error('Catalogue request failed', error.code ?? error.name);
             return {
-                ...deviceModel,
-                totalStock: countDevices(sampleDevices, deviceModel.id),
-                availableStock: countAvailableDevices(sampleDevices, deviceModel.id)
+                status: 503,
+                jsonBody: { error: 'The catalogue is temporarily unavailable.' },
             };
-        });
-        return {
-            status: 200,
-            jsonBody: catalogue,
-        };
+        }
     },
 });
