@@ -67,3 +67,11 @@ span {
   font-weight: 600;
   color: #116450;
 }
+
+.account {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}

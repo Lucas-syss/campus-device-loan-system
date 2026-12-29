@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { auth } from './auth'
+import Account from './components/Account.vue'
 
 type CatalogueItem = {
   id: string
@@ -35,6 +37,7 @@ onMounted(loadCatalogue)
 
 <template>
   <main>
+    <Account v-if="auth" />
     <header>
       <h1>Device catalogue</h1>
       <button :disabled="loading" @click="loadCatalogue">

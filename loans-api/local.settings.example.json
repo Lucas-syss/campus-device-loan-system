@@ -5,6 +5,8 @@
     "AzureWebJobsStorage": "UseDevelopmentStorage=true",
     "COSMOS_ENDPOINT": "http://127.0.0.1:8081",
     "COSMOS_DATABASE": "campus-loans-local",
-    "COSMOS_KEY": ""
+    "COSMOS_KEY": "",
+    "AUTH0_DOMAIN": "",
+    "AUTH0_AUDIENCE": ""
   }
 }
