@@ -30,7 +30,9 @@ async function checkAccount() {
     })
 
     if (!response.ok) throw new Error('Account check failed')
-    message.value = 'Signed in as ' + (user.value?.name || 'campus user')
+    const { roles }: { roles: string[] } = await response.json()
+    const access = roles.length ? roles.join(', ') : 'catalogue only'
+    message.value = `Signed in as ${user.value?.name || 'campus user'} (${access})`
   } catch {
     message.value = 'The Loans API could not verify your account. Try signing in again.'
   }
