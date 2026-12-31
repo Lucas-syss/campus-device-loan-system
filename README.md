@@ -35,3 +35,11 @@ In Auth0, enable RBAC and Add Permissions in the Access Token for the Loans API.
 Sign out and back in after a role change. The API reads permissions from the verified access token. A valid account with neither permission can still browse the catalogue. The two checks return 200 for a matching permission, 403 for a missing permission and 401 without a valid token. They only check access. Future booking and return handlers must enforce their own permission on the server.
 
 During local development the Auth0 SDK caches tokens in sessionStorage so a reload in the same tab can restore the account. Scripts on the same origin can read this storage. Production builds keep the SDK's default in-memory cache.
+
+### Reserve a device
+
+Send `POST /api/reservations` with a student bearer token and JSON such as `{"deviceModelId":"model-1"}`. The API reads the student ID from the verified token and sets the return deadline to 48 hours after reservation (UTC). A 201 response includes the reservation ID, physical device ID, model ID and both timestamps. A 409 means there is no available device for that model.
+
+The active reservation and status are saved together on the device. Cosmos DB only accepts the update if the device version (ETag) still matches. If another request changed it first, the API tries the next available handset. The public catalogue only shows stock counts and model details.
+
+From `loans-api`, run `npm test` for the unit tests. With the local emulator running and local settings configured, run `npm run build && node --test integration/reservation.cjs` to check two simultaneous bookings. This uses a temporary local database and removes it afterwards.
