@@ -2,7 +2,7 @@ import type { Database } from '@azure/cosmos';
 import type { CatalogueRepo } from '../domain/catalogue-repo';
 import type { DeviceModel } from '../domain/device-model';
 import type { Device } from '../domain/device';
-import type { Reservation, ReservationRepo } from '../domain/reservation';
+import type { Booking, Reservation, ReservationRepo } from '../domain/reservation';
 
 export class CosmosCatalogueRepo implements CatalogueRepo, ReservationRepo {
     constructor(private database: Database) {}
@@ -19,6 +19,18 @@ export class CosmosCatalogueRepo implements CatalogueRepo, ReservationRepo {
             .query<Device>('SELECT c.id, c.deviceModelId, c.status FROM c')
             .fetchAll();
         return resources;
+    }
+
+    async listBookings(studentId: string) {
+        const { resources } = await this.database.container('devices').items.query<Booking>({
+            query: `SELECT c.reservation.id AS id, c.id AS deviceId, c.deviceModelId,
+                           c.status, c.reservation.reservedAt AS reservedAt, c.reservation.dueAt AS dueAt
+                    FROM c WHERE c.reservation.studentId = @student
+                    AND c.status IN ('reserved', 'on-loan')`,
+            parameters: [{ name: '@student', value: studentId }],
+        }).fetchAll();
+
+        return resources.sort((a, b) => a.dueAt.localeCompare(b.dueAt));
     }
 
     async reserveAvailable(deviceModelId: string, reservation: Reservation) {

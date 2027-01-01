@@ -34,3 +34,28 @@ app.http('createReservation', {
     route: 'reservations',
     handler: createReservation,
 });
+
+export const listBookings: HttpHandler = async (request, context) => {
+    try {
+        const user = await authenticate(request.headers.get('authorization'));
+        const access = accountAccess(user, 'student');
+        if (access.status !== 200) return access;
+
+        const bookings = await getCatalogueRepo().listBookings(user.sub);
+        return {
+            status: 200,
+            headers: { 'Cache-Control': 'no-store' },
+            jsonBody: bookings,
+        };
+    } catch (error) {
+        context.error('Booking lookup failed', error.code ?? error.name);
+        return { status: 503, jsonBody: { error: 'Your bookings are temporarily unavailable.' } };
+    }
+};
+
+app.http('listBookings', {
+    methods: ['GET'],
+    authLevel: 'anonymous',
+    route: 'reservations',
+    handler: listBookings,
+});

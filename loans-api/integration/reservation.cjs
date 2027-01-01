@@ -33,6 +33,9 @@ test('only one student can reserve the last device', async t => {
     assert.equal(resource.reservation.id, results[winner].id);
     assert.equal(await reserveDevice(repo, 'phone', 'student-c'), null);
 
+    assert.deepEqual(await repo.listBookings(students[winner]), [{ ...results[winner], status: 'reserved' }]);
+    assert.deepEqual(await repo.listBookings(students[1 - winner]), []);
+
     const [model] = await listDeviceModels(repo);
     assert.equal(model.totalStock, 2);
     assert.equal(model.availableStock, 0);

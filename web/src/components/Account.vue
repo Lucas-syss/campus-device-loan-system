@@ -3,6 +3,7 @@ import { useAuth0 } from '@auth0/auth0-vue'
 import { ref, watch } from 'vue'
 
 const { isLoading, isAuthenticated, user, error, loginWithRedirect, logout, getAccessTokenSilently } = useAuth0()
+const emit = defineEmits<{ roles: [roles: string[]] }>()
 const message = ref('')
 
 async function signIn() {
@@ -31,6 +32,7 @@ async function checkAccount() {
 
     if (!response.ok) throw new Error('Account check failed')
     const { roles }: { roles: string[] } = await response.json()
+    emit('roles', roles)
     const access = roles.length ? roles.join(', ') : 'catalogue only'
     message.value = `Signed in as ${user.value?.name || 'campus user'} (${access})`
   } catch {
@@ -39,6 +41,7 @@ async function checkAccount() {
 }
 
 watch(isAuthenticated, signedIn => {
+  emit('roles', [])
   if (signedIn) checkAccount()
   else message.value = ''
 }, { immediate: true })

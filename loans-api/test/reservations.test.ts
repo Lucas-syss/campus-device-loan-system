@@ -1,12 +1,12 @@
 import { HttpRequest, InvocationContext } from '@azure/functions';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { authenticate } from '../src/auth/verify-access-token';
-import { createReservation } from '../src/functions/reservations';
+import { createReservation, listBookings } from '../src/functions/reservations';
 
 vi.mock('../src/auth/verify-access-token');
-const book = vi.hoisted(() => vi.fn());
+const { book, list } = vi.hoisted(() => ({ book: vi.fn(), list: vi.fn() }));
 vi.mock('../src/config/app-services', () => ({
-    getCatalogueRepo: () => ({ reserveAvailable: book }),
+    getCatalogueRepo: () => ({ reserveAvailable: book, listBookings: list }),
 }));
 vi.mock('@azure/functions', async importOriginal => ({
     ...await importOriginal<typeof import('@azure/functions')>(),
@@ -14,6 +14,7 @@ vi.mock('@azure/functions', async importOriginal => ({
 }));
 
 beforeEach(() => {
+    list.mockReset().mockResolvedValue([]);
     book.mockReset().mockResolvedValue('device-1');
     vi.mocked(authenticate).mockResolvedValue({ sub: 'student-1', permissions: ['reserve:devices'] });
 });
@@ -74,4 +75,27 @@ it('distinguishes no stock from a database outage', async () => {
     const body = '{"deviceModelId":"model-1"}';
     expect(await post(body)).toMatchObject({ status: 409 });
     expect(await post(body)).toMatchObject({ status: 503 });
+});
+
+function getBookings() {
+    const request = new HttpRequest({
+        method: 'GET',
+        url: 'http://localhost/api/reservations?studentId=someone-else',
+    });
+    return listBookings(request, new InvocationContext());
+}
+
+it('only looks up the signed-in student and prevents caching', async () => {
+    expect(await getBookings()).toEqual({
+        status: 200, headers: { 'Cache-Control': 'no-store' }, jsonBody: [],
+    });
+    expect(list).toHaveBeenCalledWith('student-1');
+});
+
+it('blocks visitors and staff-only accounts from student bookings', async () => {
+    vi.mocked(authenticate).mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ sub: 'staff-1', permissions: ['manage:loans'] });
+    expect(await getBookings()).toMatchObject({ status: 401 });
+    expect(await getBookings()).toMatchObject({ status: 403 });
+    expect(list).not.toHaveBeenCalled();
 });
