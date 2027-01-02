@@ -43,3 +43,11 @@ Send `POST /api/reservations` with a student bearer token and JSON such as `{"de
 The active reservation and status are saved together on the device. Cosmos DB only accepts the update if the device version (ETag) still matches. If another request changed it first, the API tries the next available handset. The public catalogue only shows stock counts and model details.
 
 From `loans-api`, run `npm test` for the unit tests. With the local emulator running and local settings configured, run `npm run build && node --test integration/reservation.cjs` to check two simultaneous bookings. This uses a temporary local database and removes it afterwards.
+
+### Collections and returns
+
+Sign in with a separate Staff account and match the device ID and short booking reference to the student's My bookings entry. Record collection changes a reserved device to on loan. The original deadline stays the same. Record return releases the device and removes the active booking. The device keeps its latest return time and booking reference.
+
+The API requires `manage:loans` for `GET /api/staff/loans` and `POST /api/staff/loans/{bookingId}/collect` or `/return`. Use the full booking ID for API calls. A student-only token gets 403. A stale booking or invalid transition gets 409.
+
+For a local access check, sign in as a student and then visit `http://localhost:5173/?checkAccess` in the same tab. Under My bookings, choose Check staff access. This sends a real GET to the staff list and displays the response status without showing the token. The check button is only available in development.

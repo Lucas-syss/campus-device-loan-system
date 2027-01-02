@@ -8,17 +8,30 @@ export type Booking = {
   status: 'reserved' | 'on-loan'
 }
 
-export async function bookingsRequest(deviceModelId?: string) {
+async function apiRequest(path: string, method: string, body?: string) {
   if (!auth) throw new Error('Sign-in is unavailable')
   const token = await auth.getAccessTokenSilently()
-  return fetch('/api/reservations', {
-    method: deviceModelId ? 'POST' : 'GET',
+  return fetch('/api/' + path, {
+    method,
     headers: {
       Authorization: 'Bearer ' + token,
       'Content-Type': 'application/json',
     },
-    body: deviceModelId ? JSON.stringify({ deviceModelId }) : undefined,
+    body,
   })
+}
+
+export function bookingsRequest(deviceModelId?: string) {
+  if (!deviceModelId) return apiRequest('reservations', 'GET')
+  return apiRequest('reservations', 'POST', JSON.stringify({ deviceModelId }))
+}
+
+export function staffLoans() {
+  return apiRequest('staff/loans', 'GET')
+}
+
+export function updateLoan(id: string, action: 'collect' | 'return') {
+  return apiRequest('staff/loans/' + encodeURIComponent(id) + '/' + action, 'POST')
 }
 
 export function deadline(date: string) {

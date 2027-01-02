@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { auth } from './auth'
-import { bookingsRequest, deadline, type Booking } from './bookings'
+import { bookingsRequest, deadline, staffLoans, updateLoan, type Booking } from './bookings'
 import Account from './components/Account.vue'
 
 type CatalogueItem = {
@@ -17,7 +17,12 @@ const catalogue = ref<CatalogueItem[]>([])
 const loading = ref(true)
 const failed = ref(false)
 
+const showCheck = import.meta.env.DEV && location.search === '?checkAccess'
 const student = ref(false)
+const staff = ref(false)
+const loans = ref<Booking[]>([])
+const loadingLoans = ref(false)
+const loansFailed = ref(false)
 const bookings = ref<Booking[]>([])
 const loadingBookings = ref(false)
 const bookingsFailed = ref(false)
@@ -27,10 +32,13 @@ const problem = ref('')
 
 function setRoles(roles: string[]) {
   student.value = roles.includes('student')
+  staff.value = roles.includes('staff')
+  loans.value = []
   bookings.value = []
   confirmation.value = ''
   problem.value = ''
   if (student.value) loadBookings()
+  if (staff.value) loadLoans()
 }
 
 function modelName(id: string) {
@@ -52,8 +60,60 @@ async function loadBookings() {
   }
 }
 
+async function checkStaffAccess() {
+  confirmation.value = ''
+  problem.value = ''
+  try {
+    const response = await staffLoans()
+    if (response.status === 403) confirmation.value = 'Staff access denied (HTTP 403).'
+    else problem.value = 'Staff access check returned HTTP ' + response.status
+  } catch {
+    problem.value = 'Unable to check staff access.'
+  }
+}
+
+async function loadLoans() {
+  loadingLoans.value = true
+  loansFailed.value = false
+  try {
+    const response = await staffLoans()
+    if (!response.ok) throw new Error('Staff lookup failed')
+    loans.value = await response.json()
+  } catch {
+    loansFailed.value = true
+  } finally {
+    loadingLoans.value = false
+  }
+}
+
+async function recordLoan(loan: Booking) {
+  if (pending.value) return
+  const action = loan.status === 'reserved' ? 'collect' : 'return'
+  pending.value = loan.id
+  confirmation.value = ''
+  problem.value = ''
+  try {
+    const response = await updateLoan(loan.id, action)
+    if (response.status === 409) {
+      problem.value = 'This booking has already changed. Check the updated list.'
+    } else if (response.status === 401 || response.status === 403) {
+      problem.value = 'Please sign in again with a staff account.'
+    } else if (response.ok) {
+      const result = action === 'collect' ? 'collected' : 'returned'
+      confirmation.value = `${modelName(loan.deviceModelId)} (${loan.deviceId}) ${result}.`
+    } else {
+      throw new Error('Loan update failed')
+    }
+  } catch {
+    problem.value = 'Couldn’t confirm the update. Check the loan list before trying again.'
+  } finally {
+    await refresh()
+    pending.value = ''
+  }
+}
+
 async function refresh() {
-  await Promise.all([loadCatalogue(), student.value && loadBookings()])
+  await Promise.all([loadCatalogue(), student.value && loadBookings(), staff.value && loadLoans()])
 }
 
 async function reserve(item: CatalogueItem) {
@@ -105,7 +165,7 @@ onMounted(loadCatalogue)
     <Account v-if="auth" @roles="setRoles" />
     <header>
       <h1>Device catalogue</h1>
-      <button :disabled="loading || loadingBookings || !!pending" @click="refresh">
+      <button :disabled="loading || loadingBookings || loadingLoans || !!pending" @click="refresh">
         {{ failed ? 'Try again' : 'Refresh' }}
       </button>
     </header>
@@ -133,8 +193,28 @@ onMounted(loadCatalogue)
       </li>
     </ul>
 
+    <section v-if="staff">
+      <h2>Collections and returns</h2>
+      <p v-if="loadingLoans" role="status">Loading loans…</p>
+      <p v-else-if="loansFailed" role="alert">Couldn’t load loans. Use Refresh to try again.</p>
+      <p v-else-if="!loans.length">No active bookings.</p>
+      <ul v-else>
+        <li v-for="loan in loans" :key="loan.id">
+          <div>
+            <small>{{ loan.status === 'reserved' ? 'Reserved' : 'On loan' }} · {{ loan.deviceId }}</small>
+            <h3>{{ modelName(loan.deviceModelId) }}</h3>
+            <small>Booking {{ loan.id.slice(0, 8) }} · Return by {{ deadline(loan.dueAt) }}</small>
+          </div>
+          <button :disabled="!!pending" @click="recordLoan(loan)">
+            {{ loan.status === 'reserved' ? 'Record collection' : 'Record return' }}
+          </button>
+        </li>
+      </ul>
+    </section>
+
     <section v-if="student">
       <h2>My bookings</h2>
+      <button v-if="showCheck" @click="checkStaffAccess">Check staff access</button>
       <p v-if="loadingBookings" role="status">Loading bookings…</p>
       <p v-else-if="bookingsFailed" role="alert">Couldn’t load your bookings. Use Refresh to try again.</p>
       <p v-else-if="!bookings.length">You have no active bookings.</p>
@@ -143,6 +223,7 @@ onMounted(loadCatalogue)
           <div>
             <small>{{ booking.status === 'reserved' ? 'Reserved' : 'On loan' }} · {{ booking.deviceId }}</small>
             <h3>{{ modelName(booking.deviceModelId) }}</h3>
+            <small>Booking {{ booking.id.slice(0, 8) }}</small>
           </div>
           <div>Return by <time :datetime="booking.dueAt">{{ deadline(booking.dueAt) }}</time></div>
         </li>

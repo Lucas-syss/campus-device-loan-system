@@ -6,7 +6,7 @@ const { CosmosCatalogueRepo } = require('../dist/src/infra/cosmos-catalogue-repo
 const { reserveDevice } = require('../dist/src/app/reserve-device');
 const { listDeviceModels } = require('../dist/src/app/list-device-models');
 
-test('only one student can reserve the last device', async t => {
+test('only one student can book the last device and staff can collect and return it', async t => {
     const settings = require('../local.settings.json').Values;
     assert.equal(settings.COSMOS_ENDPOINT, 'http://127.0.0.1:8081');
     const db = getDatabase({ ...settings, COSMOS_DATABASE: 'reservation-test-' + randomUUID() });
@@ -40,4 +40,25 @@ test('only one student can reserve the last device', async t => {
     assert.equal(model.totalStock, 2);
     assert.equal(model.availableStock, 0);
     assert.equal('reservation' in model, false);
+
+    const booking = results[winner];
+    assert.deepEqual(await repo.listActiveLoans(), [{ ...booking, status: 'reserved' }]);
+    assert.equal(await repo.updateLoan(booking.id, 'return'), false);
+    const attempts = await Promise.all([
+        repo.updateLoan(booking.id, 'collect'),
+        repo.updateLoan(booking.id, 'collect'),
+    ]);
+    assert.equal(attempts.filter(Boolean).length, 1);
+    assert.deepEqual(await repo.listBookings(students[winner]), [{ ...booking, status: 'on-loan' }]);
+    assert.equal((await listDeviceModels(repo))[0].availableStock, 0);
+
+    assert.equal(await repo.updateLoan(booking.id, 'return'), true);
+    assert.equal(await repo.updateLoan(booking.id, 'return'), false);
+    assert.deepEqual(await repo.listActiveLoans(), []);
+    assert.deepEqual(await repo.listBookings(students[winner]), []);
+    assert.equal((await listDeviceModels(repo))[0].availableStock, 1);
+
+    const next = await reserveDevice(repo, 'phone', 'student-c');
+    assert.equal(next.deviceId, booking.deviceId);
+    assert.equal(await repo.updateLoan(booking.id, 'collect'), false);
 });
